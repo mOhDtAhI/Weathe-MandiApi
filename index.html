@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>🌾 Farmer Weather & Mandi Info</title>
+  <style>
+    body { font-family: Arial; text-align: center; padding: 40px; background: #f4f4f9; }
+    button {
+      background: #2e7d32; color: white; padding: 12px 24px; border: none; border-radius: 6px;
+      cursor: pointer; font-size: 16px; display: none;
+    }
+    button:hover { background: #388e3c; }
+    .card { background: white; padding: 20px; margin: 20px auto; border-radius: 8px; width: 60%;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1); text-align: left; }
+    .loading { font-size: 18px; color: #444; margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <h1>🌾 Farmer Weather & Mandi Info</h1>
+  <button id="getLocationBtn" onclick="getMyLocation()">📍 Get My Location</button>
+  <div id="output" class="loading"></div>
+
+  <script>
+    window.onload = () => {
+      const allow = confirm(
+        "This app needs your location to show accurate weather and mandi prices.\n\nDo you want to allow location access?"
+      );
+      if (allow) getMyLocation();
+      else {
+        document.getElementById("getLocationBtn").style.display = "inline-block";
+        document.getElementById("output").innerHTML =
+          "<p>⚠️ Location not allowed. Click 'Get My Location' to enable.</p>";
+      }
+    };
+
+    async function getMyLocation() {
+      const out = document.getElementById("output");
+      out.innerHTML = "<p>Detecting your location...</p>";
+
+      if (!navigator.geolocation) {
+        alert("❌ Your browser does not support location access.");
+        fetchWeatherAndMandi("Mumbai");
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        const { latitude: lat, longitude: lon } = pos.coords;
+        try {
+          const weatherRes = await fetch(`/weather?lat=${lat}&lon=${lon}`);
+          const weather = await weatherRes.json();
+
+          const stateMap = {
+            "Maharashtra": "Maharashtra",
+            "Gujarat": "Gujarat",
+            "Karnataka": "Karnataka",
+            "Uttar Pradesh": "Uttar Pradesh",
+            "Rajasthan": "Rajasthan",
+            "Punjab": "Punjab",
+            "Tamil Nadu": "Tamil Nadu",
+            "West Bengal": "West Bengal",
+            "Delhi": "Delhi",
+          };
+          const state = stateMap[weather.region] || "Maharashtra";
+
+          const mandiRes = await fetch(`/mandi?state=${encodeURIComponent(state)}`);
+          const mandi = await mandiRes.json();
+
+          showData(weather, mandi);
+        } catch (error) {
+          out.innerHTML = "<p>❌ Error fetching weather or mandi data.</p>";
+          console.error(error);
+        }
+      }, (error) => {
+        alert("⚠️ Location permission denied. Showing Mumbai data.");
+        fetchWeatherAndMandi("Mumbai");
+      });
+    }
+
+    async function fetchWeatherAndMandi(city) {
+      const out = document.getElementById("output");
+      out.innerHTML = "<p>Fetching data...</p>";
+
+      const weatherRes = await fetch(`/weather?city=${city}`);
+      const weather = await weatherRes.json();
+
+      const mandiRes = await fetch(`/mandi?state=${encodeURIComponent(weather.region)}`);
+      const mandi = await mandiRes.json();
+
+      showData(weather, mandi);
+    }
+
+    function showData(weather, mandi) {
+      const out = document.getElementById("output");
+      out.innerHTML = `
+        <div class="card">
+          <h2>🌤️ Weather in ${weather.city}</h2>
+          <p>${weather.temperature} — ${weather.condition}</p>
+          <p>Feels like: ${weather.feels_like}, Humidity: ${weather.humidity}</p>
+          <p>Wind: ${weather.wind_speed}</p>
+          <p>🕒 Local Time: ${weather.local_time}</p>
+        </div>
+        <div class="card">
+          <h2>🌾 Mandi Prices (${weather.region})</h2>
+          ${
+            mandi.data && mandi.data.length
+              ? mandi.data
+                  .map(
+                    (m) =>
+                      `<p><b>${m.commodity}</b> — ₹${m.modal_price}/quintal (${m.market}, ${m.district})</p>`
+                  )
+                  .join("")
+              : "<p>No Mandi data available.</p>"
+          }
+        </div>
+      `;
+    }
+  </script>
+</body>
+</html>
